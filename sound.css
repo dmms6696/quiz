@@ -1,0 +1,19 @@
+.classroom-sound[hidden], .pg-sound-panel [hidden] { display: none; }
+.classroom-sound.pg-sound-local { justify-content: flex-end; }
+.pg-sound-panel { flex: 0 1 auto; min-width: 0; }
+.pg-sound-panel[open] { flex-basis: min(100%, 530px); }
+.pg-sound-panel summary { min-height: 44px; padding: 8px 12px; cursor: pointer; color: var(--ink, #20312b); }
+.pg-sound-panel summary svg { margin: 0 7px 0 3px; vertical-align: middle; }
+.pg-sound-content { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 0 10px 9px; }
+.pg-sound-content p { flex: 1 1 12rem; margin: 0; font-size: 0.88rem; }
+.pg-sound-content fieldset { display: grid; grid-template-columns: 1fr 1fr; flex: 1 0 100%; gap: 3px 12px; padding: 6px 0; border: 0; margin: 0; min-inline-size: 0; }
+.pg-sound-content label { display: flex; gap: 6px; align-items: center; min-width: 0; font-size: 0.85rem; }
+.pg-sound-content label.pg-sound-mode { grid-column: 1 / -1; }
+.pg-sound-level input { flex: 1; width: 100%; min-width: 44px; }
+.pg-sound-level span { flex: 0 0 4.5em; }
+.pg-sound-level output { flex: 0 0 3em; font-variant-numeric: tabular-nums; text-align: end; }
+.pg-sound-content input[type="checkbox"] { width: 20px; height: 20px; }
+@media (max-width: 570px) {
+  .pg-sound-content fieldset { grid-template-columns: minmax(0, 1fr); }
+  .pg-sound-panel[open] { flex-basis: 100%; }
+}

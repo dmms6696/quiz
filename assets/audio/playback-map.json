@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "note": "Semantic integration specification; adapt to latest app states, not executable hooks. public=designated display; private/local=opt-in device only.",
+  "default": {
+    "enabled": false,
+    "mode": "effects",
+    "master": 0.45,
+    "bgm": 0.35,
+    "sfx": 0.55,
+    "tensionEnabled": false,
+    "studentEnabled": false
+  },
+  "bgm": {
+    "preparation": "lobby",
+    "byMode": {
+      "quiz": "quiz",
+      "compliment": "compliment",
+      "liar": "liar",
+      "catchmind": "catchmind",
+      "seat": "seat",
+      "memory": "memory",
+      "bingo": "bingo",
+      "word": "word",
+      "mafia": {
+        "publicDay": "mafia-day",
+        "publicNight": "mafia-night",
+        "privateGhostOptIn": "mafia-ghost"
+      }
+    },
+    "intermediateResults": "results",
+    "finalResults": "podium",
+    "timeWarning": {
+      "track": "tension",
+      "seconds": 10,
+      "modes": [
+        "quiz",
+        "word"
+      ],
+      "enabledByDefault": false
+    },
+    "muteWhen": [
+      "displayCovered",
+      "paused",
+      "closed",
+      "noRoom"
+    ]
+  },
+  "sfx": [
+    {
+      "id": "join",
+      "audience": "public",
+      "trigger": "신규 실제 입장 확인; 묶음 제한"
+    },
+    {
+      "id": "select",
+      "audience": "local",
+      "trigger": "선택 클릭"
+    },
+    {
+      "id": "confirm",
+      "audience": "local",
+      "trigger": "확인 클릭"
+    },
+    {
+      "id": "cancel",
+      "audience": "local",
+      "trigger": "취소 클릭"
+    },
+    {
+      "id": "submit",
+      "audience": "local",
+      "trigger": "제출 성공"
+    },
+    {
+      "id": "error",
+      "audience": "local",
+      "trigger": "사용자 조치 가능한 오류"
+    },
+    {
+      "id": "countdown",
+      "audience": "public",
+      "trigger": "공개 카운트다운 3/2/1 각각"
+    },
+    {
+      "id": "go",
+      "audience": "public",
+      "trigger": "공개 게임·라운드 시작"
+    },
+    {
+      "id": "time-up",
+      "audience": "public",
+      "trigger": "공개 시간 종료"
+    },
+    {
+      "id": "finish",
+      "audience": "public",
+      "trigger": "최종 종료"
+    },
+    {
+      "id": "quiz-correct",
+      "audience": "private",
+      "trigger": "정답 정보 공개 가능 시 개인 정답"
+    },
+    {
+      "id": "quiz-wrong",
+      "audience": "private",
+      "trigger": "정답 정보 공개 가능 시 개인 오답"
+    },
+    {
+      "id": "quiz-reveal",
+      "audience": "public",
+      "trigger": "정답 공개"
+    },
+    {
+      "id": "compliment-clue",
+      "audience": "public",
+      "trigger": "단서 공개"
+    },
+    {
+      "id": "compliment-reveal",
+      "audience": "public",
+      "trigger": "대상/작성자 공개"
+    },
+    {
+      "id": "mafia-night",
+      "audience": "public",
+      "trigger": "공개 밤 시작"
+    },
+    {
+      "id": "mafia-day",
+      "audience": "public",
+      "trigger": "공개 낮 시작"
+    },
+    {
+      "id": "mafia-vote",
+      "audience": "private",
+      "trigger": "본인 투표 완료"
+    },
+    {
+      "id": "mafia-eliminated",
+      "audience": "public",
+      "trigger": "실제 공개된 탈락 결과"
+    },
+    {
+      "id": "ghost-bingo",
+      "audience": "private",
+      "trigger": "본인 유령 빙고 달성"
+    },
+    {
+      "id": "liar-vote",
+      "audience": "private",
+      "trigger": "본인 투표 완료"
+    },
+    {
+      "id": "liar-reveal",
+      "audience": "public",
+      "trigger": "정체 공개"
+    },
+    {
+      "id": "drawing-correct",
+      "audience": "private",
+      "trigger": "본인 정답 확정, 정책상 공개 가능할 때"
+    },
+    {
+      "id": "drawing-reveal",
+      "audience": "public",
+      "trigger": "라운드 정답 공개"
+    },
+    {
+      "id": "seat-swap",
+      "audience": "private",
+      "trigger": "본인 자리 교환 완료"
+    },
+    {
+      "id": "seat-protect",
+      "audience": "private",
+      "trigger": "본인 자리 보호 완료"
+    },
+    {
+      "id": "memory-flip",
+      "audience": "private",
+      "trigger": "본인 카드 뒤집기"
+    },
+    {
+      "id": "memory-match",
+      "audience": "private",
+      "trigger": "본인 매칭 성공"
+    },
+    {
+      "id": "bingo-complete",
+      "audience": "public",
+      "trigger": "교사가 공개한 빙고 달성"
+    },
+    {
+      "id": "word-approved",
+      "audience": "private",
+      "trigger": "본인 단어 승인"
+    }
+  ]
+}

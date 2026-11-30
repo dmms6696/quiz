@@ -11,6 +11,8 @@ import {
   runTransaction,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-database.js";
+import { createSoundUi } from "./sound-ui.mjs";
+import { describeSoundScene } from "./sound-policy.mjs";
 
 // =========================
 // 수업용 기본 설정
@@ -238,11 +240,6 @@ const PLAYGROUND_MODE_ART = {
   bingo: { mark: "#", thumbnail: [490, 321], banner: [683, 184] },
   word: { mark: "ㄱ", thumbnail: [485, 321], banner: [699, 327] }
 };
-const classroomAudio = {
-  context: null, gain: null, musicGain: null, interval: null, room: null, phase: "",
-  enabled: false, preference: "effects", volume: 0.45
-};
-
 let firebaseApp = null;
 let db = null;
 let teacherAuth = null;
@@ -336,6 +333,13 @@ const toastEl = document.querySelector("#toast");
 const finalRelease = globalThis.PlaygroundRelease;
 const securePilot = globalThis.PlaygroundSecureRuntime?.protocol === 2 ? globalThis.PlaygroundSecureRuntime
   : globalThis.location?.hostname === "127.0.0.1" ? globalThis.PlaygroundSecurePilot : null;
+const gameSound = createSoundUi({ element: document.querySelector("#classroomSound"), clock: getUxRoomNow,
+  icon: renderPlaygroundToolIcon, notice: (message) => showToast(message, "error"), context: () => ({
+    role: state.role, code: state.roomCode, demo: finalRelease?.isDemo, covered: state.room?.displayCovered,
+    popup: displayWindowRoomCode === state.roomCode && displayWindow && !displayWindow.closed ? displayWindow : null,
+    canControl: state.role === "teacher" && acceptReleaseTeacherAction(true) &&
+      (securePilot ? securePilot.isController() : hasRoomHostAccess(state.room))
+  }) });
 
 if (!securePilot && isFirebaseConfigured()) {
   firebaseApp = initializeApp(firebaseConfig);
@@ -343,7 +347,11 @@ if (!securePilot && isFirebaseConfigured()) {
   onValue(ref(db, ".info/serverTimeOffset"), (snapshot) => {
     state.serverTimeOffset = Number(snapshot.val() || 0);
   });
-  if (finalRelease) onValue(ref(db, ".info/connected"), (snapshot) => finalRelease.noteConnection(snapshot.val()));
+  onValue(ref(db, ".info/connected"), (snapshot) => {
+    const connected = snapshot.val();
+    finalRelease?.noteConnection(connected);
+    if (typeof connected === "boolean") gameSound.setConnection(connected);
+  });
 }
 
 bootApp();
@@ -361,7 +369,7 @@ function bootApp() {
     window.dispatchEvent(new Event("playground-demo-ready"));
     return;
   }
-  finalRelease?.setAppBuild("1.0.0-rc.2-static");
+  finalRelease?.setAppBuild("1.0.0-rc.3-static");
   finalRelease?.checkVersion();
   if (finalRelease) document.addEventListener("click", blockReadOnlyTeacherClick, true);
   document.addEventListener("error", (event) => {
@@ -404,6 +412,7 @@ async function loadFinalDemoFixture(fixture, resetTransport) {
   clearMemoryImageDraft();
   resetTransport();
   state.room = null;
+  gameSound.observe(null);
   state.roomCode = "DEMO";
   state.studentGeneration = null;
   state.seatSettingsDraft = null;
@@ -461,11 +470,7 @@ async function enterFinalDemoRole(event) {
   state.studentId = role === "student" ? id : "";
   state.studentName = role === "student" ? room.students[id].name : "";
   state.studentGeneration = role === "student" ? getRoomGeneration(room) : null;
-  if (role === "display") bindClassroomSound();
-  else {
-    updateClassroomSound(null);
-    document.querySelector("#classroomSound").hidden = true;
-  }
+  gameSound.mount();
   syncPlaygroundStudentProfile();
   subscribeToRoom("DEMO");
 }
@@ -487,7 +492,7 @@ async function enterDisplayMode(roomCode) {
   state.role = "display";
   state.roomCode = roomCode;
   state.activeView = "";
-  bindClassroomSound();
+  gameSound.mount();
 
   if (securePilot) {
     const result = await securePilot.display(roomCode);
@@ -537,6 +542,7 @@ function renderHome() {
   closeSeatConfirmModal();
   state.role = null;
   state.room = null;
+  gameSound.observe(null);
   state.activeView = "home";
   state.avatarPromptedRoom = "";
   setPlaygroundTheme();
@@ -2034,8 +2040,6 @@ function renderDisplayRoute(force = false) {
     return;
   }
 
-  const soundControls = document.querySelector("#classroomSound");
-  if (soundControls?.childElementCount) soundControls.hidden = Boolean(state.room.displayCovered);
   if (state.room.displayCovered || (state.room.displayHideFinalRanking && state.room.status === "finished" && supportsFinalRankingCover(getRoomMode()))) {
     const covered = state.room.displayCovered;
     setView(covered ? "display-covered" : "display-awards", `<section class="screen release-cover">
@@ -6749,6 +6753,7 @@ async function selectMemoryCard(index) {
   const button = document.querySelector(`[data-memory-card="${index}"]`);
   button?.classList.add("is-open", "is-selected");
   state.memoryOpenCards.push(index);
+  gameSound.personal("memory-flip");
   if (state.memoryOpenCards.length < 2) return;
   state.memoryBoardBusy = true;
   const [firstIndex, secondIndex] = state.memoryOpenCards;
@@ -6876,6 +6881,10 @@ async function selectSecureMemoryCard(index) {
   state.memoryBoardBusy = true;
   try {
     const result = await securePilot.send("flipMemory", { index });
+    if (!result.error && getMemoryBattle().gameId === gameId) {
+      gameSound.personal("memory-flip");
+      if (result.matched) gameSound.personal("memory-match");
+    }
     if (getMemoryBattle().gameId === gameId && result.error && result.error !== "memory-flip-wait") showToast(securePilotError(result.error), "error");
   } finally {
     state.memoryBoardBusy = false;
@@ -11040,6 +11049,7 @@ function openDisplayWindow({ silent = false } = {}) {
 
   if (displayWindow && !displayWindow.closed && displayWindowRoomCode === state.roomCode) {
     displayWindow.focus();
+    gameSound.queryPopup();
     if (!silent) {
       showToast("이미 열린 교실 화면을 앞으로 가져왔습니다.", "success");
     }
@@ -11065,6 +11075,7 @@ function openDisplayWindow({ silent = false } = {}) {
 
   if (displayWindow) {
     displayWindowRoomCode = state.roomCode;
+    gameSound.queryPopup();
     displayWindow.focus();
     if (!silent) {
       showToast("교실 화면 팝업을 열었습니다. 확장 모니터로 옮겨 주세요.", "success");
@@ -11088,7 +11099,7 @@ function subscribeToRoom(code) {
     state.room = room;
     finalRelease?.noteSync();
     if (!state.room) {
-      if (state.role === "display") updateClassroomSound(null);
+      gameSound.observe(null);
       if (state.role === "student") syncPlaygroundStudentProfile();
       renderPolishRoomMessage(securePilot ? "session" : "missing");
       return;
@@ -11096,6 +11107,7 @@ function subscribeToRoom(code) {
     if (state.role === "student") {
       const student = state.room.students?.[state.studentId];
       if (!student || getRoomGeneration(state.room) !== state.studentGeneration || student.removedAt || state.room.accessClosed) {
+        gameSound.observe(null);
         stopStudentPresence();
         clearRoomSubscription();
         document.querySelector("#studentProfile").hidden = true;
@@ -11113,7 +11125,7 @@ function subscribeToRoom(code) {
       }
     }
     if (state.role === "display") {
-      updateClassroomSound(state.room);
+      observePlaygroundSound(state.room);
       renderDisplayRoute(true);
       return;
     }
@@ -11141,12 +11153,14 @@ function subscribeToRoom(code) {
     }
     renderStudentRoute();
     syncPlaygroundStudentProfile();
+    observePlaygroundSound(state.room);
   };
   if (securePilot) {
     state.unsubscribeRoom = securePilot.subscribe(acceptRoom);
     return;
   }
   state.unsubscribeRoom = onValue(roomRef(code), (snapshot) => acceptRoom(snapshot.val()), () => {
+    gameSound.observe(null);
     finalRelease?.record("room-read");
     finalRelease?.record("app-error");
     if (!state.room) renderPolishRoomMessage("error");
@@ -13724,6 +13738,7 @@ function setView(viewName, html, afterRender = null, force = false) {
   state.activeView = viewName;
   setPlaygroundTheme();
   appEl.innerHTML = html;
+  gameSound.mount();
   activateStudioPreparation(viewName, studioDraft);
   activateStageControl(stageDraft);
   markPlayPresentation();
@@ -14149,11 +14164,15 @@ function bindPlaygroundAvatarPicker() {
   picker?.addEventListener("click", (event) => {
     const choice = event.target.closest("[data-avatar-choice]");
     if (choice && !choice.disabled && !picker.dataset.saving) {
+      gameSound.local("select");
       picker.dataset.avatarSelection = choice.dataset.avatarChoice;
       picker.querySelector("#avatarPickerStatus").textContent = "";
       syncPlaygroundAvatarChoices(picker);
     }
-    if (event.target.closest("[data-cancel-avatar]") && !picker.dataset.saving) picker.close();
+    if (event.target.closest("[data-cancel-avatar]") && !picker.dataset.saving) {
+      gameSound.local("cancel");
+      picker.close();
+    }
     if (event.target.closest("[data-save-avatar]")) savePlaygroundAvatar(picker);
   });
   picker?.addEventListener("cancel", (event) => { if (picker.dataset.saving) event.preventDefault(); });
@@ -14282,6 +14301,7 @@ async function savePlaygroundAvatar(picker) {
       if (state.roomCode !== roomCode || state.role !== "student" || state.studentId !== studentId) return;
       if (result.avatarId === avatarId) {
         if (picker.open) picker.close();
+        gameSound.local("confirm");
         return showToast("캐릭터를 선택했습니다.", "success");
       }
       const message = result.error === "avatar-taken" ? "다른 학생이 먼저 골랐어요. 다른 캐릭터를 선택해 주세요." : securePilotError(result.error);
@@ -14294,6 +14314,7 @@ async function savePlaygroundAvatar(picker) {
     if (state.roomCode !== roomCode || state.role !== "student") return;
     if (result.committed) {
       if (picker.open) picker.close();
+      gameSound.local("confirm");
       showToast("캐릭터를 선택했습니다.", "success");
     } else {
       rejectedRoom = result.snapshot.val();
@@ -14325,78 +14346,6 @@ function renderPlaygroundLobby() {
   </section>`;
 }
 
-function bindClassroomSound() {
-  const controls = document.querySelector("#classroomSound");
-  if (!controls) return;
-  try {
-    const savedMode = localStorage.getItem("pgClassroomSoundMode");
-    if (savedMode === "music") classroomAudio.preference = savedMode;
-    const savedVolume = localStorage.getItem("pgClassroomSoundVolume");
-    if (savedVolume !== null && Number.isFinite(Number(savedVolume))) {
-      classroomAudio.volume = Math.min(1, Math.max(0, Number(savedVolume)));
-    }
-  } catch {}
-  controls.innerHTML = `
-    <button type="button" class="btn ghost" id="classroomSoundToggle" aria-pressed="false">${renderPlaygroundToolIcon("speaker")}<span>소리 켜기</span></button>
-    <label><span class="visually-hidden">교실 사운드 방식</span><select id="classroomSoundMode" disabled><option value="effects">효과음만</option><option value="music">음악+효과음</option></select></label>
-    <label class="classroom-volume"><span>음량</span><input type="range" id="classroomSoundVolume" min="0" max="100" step="5" aria-label="교실 소리 음량" /></label>
-    ${document.fullscreenEnabled ? `<button type="button" class="btn ghost" id="classroomFullscreen">${renderPlaygroundToolIcon("fullscreen")}전체 화면</button>` : ""}`;
-  const toggle = controls.querySelector("#classroomSoundToggle");
-  const mode = controls.querySelector("#classroomSoundMode");
-  const volume = controls.querySelector("#classroomSoundVolume");
-  mode.value = classroomAudio.preference;
-  volume.value = String(classroomAudio.volume * 100);
-  controls.hidden = false;
-  toggle.addEventListener("click", async () => {
-    toggle.disabled = true;
-    try {
-      if (!classroomAudio.enabled) {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) throw new Error("Web Audio is unavailable");
-        if (!classroomAudio.context) {
-          const context = new AudioContext();
-          classroomAudio.context = context;
-          classroomAudio.gain = context.createGain();
-          classroomAudio.musicGain = context.createGain();
-          classroomAudio.musicGain.connect(classroomAudio.gain);
-          classroomAudio.gain.connect(context.destination);
-        }
-        await classroomAudio.context.resume();
-        classroomAudio.enabled = true;
-      } else {
-        classroomAudio.enabled = false;
-      }
-      toggle.setAttribute("aria-pressed", String(classroomAudio.enabled));
-      toggle.querySelector("span").textContent = classroomAudio.enabled ? "소리 끄기" : "소리 켜기";
-      mode.disabled = !classroomAudio.enabled;
-      syncClassroomMusic();
-    } catch (error) {
-      finalRelease?.record("app-error");
-      showToast("소리를 켤 수 없습니다. 브라우저의 소리 설정을 확인해 주세요.", "error");
-    } finally {
-      toggle.disabled = false;
-    }
-  });
-  mode.addEventListener("change", () => {
-    classroomAudio.preference = mode.value;
-    try { localStorage.setItem("pgClassroomSoundMode", mode.value); } catch {}
-    syncClassroomMusic();
-  });
-  volume.addEventListener("input", () => {
-    classroomAudio.volume = Number(volume.value) / 100;
-    try { localStorage.setItem("pgClassroomSoundVolume", String(classroomAudio.volume)); } catch {}
-    applyClassroomVolume();
-  });
-  controls.querySelector("#classroomFullscreen")?.addEventListener("click", async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
-    } catch {
-      showToast("현재 창에서 전체 화면을 사용할 수 없습니다.", "error");
-    }
-  });
-}
-
 function renderPlaygroundToolIcon(icon) {
   // Lucide Volume 2 and Maximize.
   const paths = icon === "speaker"
@@ -14405,90 +14354,47 @@ function renderPlaygroundToolIcon(icon) {
   return `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 }
 
-function getClassroomSoundPhase(room, mode) {
-  const status = room?.status || "";
-  const round = mode === "quiz" ? room?.currentQuestionIndex
-    : mode === "compliment" ? room?.currentComplimentIndex
-    : mode === "catchmind" ? room?.catchmind?.currentRoundIndex
-    : mode === "mafia" ? room?.mafia?.round : "";
-  return [mode, status, round ?? ""].join(":");
-}
-
-function getClassroomSoundCue(mode, status, previousStatus) {
-  if (status === "finished") return "finish";
-  if (status === "result" && mode === "word") return "close";
-  if (["result", "authorReveal", "roleRevealDead", "finalReveal"].includes(status)) return "reveal";
-  if (status === "memoryAwaitingResults") return "close";
-  if (["playing", "bingoPlaying", "memoryCountdown", "voting"].includes(status)) return "start";
-  if (status === "seatSelection" && previousStatus === "waiting") return "start";
-  return "";
-}
-
-function updateClassroomSound(room) {
-  const previousStatus = classroomAudio.room?.status;
-  const wasCovered = Boolean(classroomAudio.room?.displayCovered);
-  const mode = room ? getRoomMode() : "";
-  const nextPhase = getClassroomSoundPhase(room, mode);
-  const changed = classroomAudio.phase && classroomAudio.phase !== nextPhase;
-  classroomAudio.phase = nextPhase;
-  classroomAudio.room = room;
-  syncClassroomMusic();
-  if (!room || room.displayCovered || wasCovered || !changed || !classroomAudio.enabled) return;
-  const cue = getClassroomSoundCue(mode, room.status, previousStatus);
-  const notes = {
-    start: [[392, 0, 0.14], [587, 0.11, 0.22]],
-    close: [[440, 0, 0.14], [294, 0.13, 0.24]],
-    reveal: [[523, 0, 0.18], [659, 0.1, 0.19], [784, 0.19, 0.28]],
-    finish: [[392, 0, 0.22], [523, 0.19, 0.24], [659, 0.39, 0.25], [784, 0.59, 0.57], [523, 0.59, 0.48]]
-  };
-  (notes[cue] || []).forEach(([note, delay, length]) => playClassroomNote(note, delay, length, 0.17));
-}
-
-function applyClassroomVolume() {
-  const { context, gain, enabled, volume } = classroomAudio;
-  if (context && gain) gain.gain.setTargetAtTime(enabled && !classroomAudio.room?.displayCovered ? volume : 0, context.currentTime, 0.03);
-}
-
-function syncClassroomMusic() {
-  const { context, musicGain, enabled, room, preference, interval } = classroomAudio;
-  if (!context) return;
-  applyClassroomVolume();
-  const shouldPlay = Boolean(room && !room.displayCovered && enabled && preference === "music" && canChoosePlaygroundAvatar(room));
-  const musicVolume = shouldPlay ? 1 : 0;
-  musicGain.gain.setTargetAtTime(musicVolume, context.currentTime, 0.05);
-  if (shouldPlay && interval === null) {
-    const playBar = () => {
-      [262, 330, 392, 330, 294, 349, 440, 349].forEach((frequency, index) => {
-        playClassroomNote(frequency, index * 0.48, 0.44, 0.055, musicGain);
-      });
-    };
-    playBar();
-    classroomAudio.interval = window.setInterval(playBar, 3840);
-  } else if (!shouldPlay && interval !== null) {
-    window.clearInterval(interval);
-    classroomAudio.interval = null;
+function observePlaygroundSound(room) {
+  const role = state.role;
+  const privateCues = {};
+  if (room && role === "student") {
+    const id = state.studentId;
+    const phase = room.status;
+    const mode = getRoomMode();
+    if (mode === "quiz" && ["playing", "result"].includes(phase)) {
+      const question = getQuestions()[Number(room.currentQuestionIndex || 0)];
+      const answer = question && getMyAnswer(question.id);
+      if (answer && phase === "playing") privateCues.submit = question.id;
+      if (answer && phase === "result" && typeof answer.isCorrect === "boolean") {
+        privateCues[answer.isCorrect ? "quiz-correct" : "quiz-wrong"] = question.id;
+      }
+    } else if (mode === "compliment") {
+      const current = getCurrentCompliment();
+      if (current && phase === "playing" && getMyComplimentTargetAnswer(current.id)) privateCues.submit = current.id;
+      if (current && phase === "authorGuess" && getMyComplimentAuthorAnswer(current.id)) privateCues.submit = "author:" + current.id;
+    } else if (mode === "mafia") {
+      privateCues.ghost = getMafiaPlayer(id)?.alive === false;
+      if (privateCues.ghost) privateCues["ghost-bingo"] = getMafiaGhost(id)?.firstBingoAt;
+      const vote = phase === "voting" && getMafiaVote(id);
+      if (vote) privateCues["mafia-vote"] = vote?.submittedAt || vote?.votedAt || true;
+    } else if (mode === "liar") {
+      const vote = phase === "voting" && getMyLiarVote();
+      if (vote) privateCues["liar-vote"] = vote?.submittedAt || vote?.votedAt || true;
+    } else if (mode === "catchmind" && phase === "result" && getMyCatchmindCorrectAnswer()) {
+      privateCues["drawing-correct"] = getCurrentCatchmindRound()?.roundId;
+    } else if (mode === "seat") {
+      const card = getMySeatCard();
+      if (card?.used && ["swap", "protect"].includes(card.type)) privateCues["seat-" + card.type] = card.usedAt || true;
+    } else if (mode === "memory" && phase === "memoryPlaying" && !securePilot) {
+      privateCues["memory-match"] = Number(getMemoryPlayerSummaries()[id]?.matchedCount || 0);
+    } else if (mode === "word") {
+      const own = getMyWordChallengeSubmissions();
+      privateCues.submit = own.length;
+      privateCues["word-approved"] = own.filter(({ status }) => status === "approved").length;
+    }
   }
-}
-
-function playClassroomNote(frequency, delay, length, level, output = classroomAudio.gain) {
-  const context = classroomAudio.context;
-  if (!context || !output || context.state !== "running") return;
-  const start = context.currentTime + delay;
-  const oscillator = context.createOscillator();
-  const envelope = context.createGain();
-  oscillator.type = "triangle";
-  oscillator.frequency.value = frequency;
-  envelope.gain.setValueAtTime(0.001, start);
-  envelope.gain.exponentialRampToValueAtTime(level, start + 0.025);
-  envelope.gain.exponentialRampToValueAtTime(0.001, start + length);
-  oscillator.connect(envelope);
-  envelope.connect(output);
-  oscillator.start(start);
-  oscillator.stop(start + length);
-  oscillator.onended = () => {
-    oscillator.disconnect();
-    envelope.disconnect();
-  };
+  gameSound.observe(describeSoundScene(room, { role, roomCode: state.roomCode, privateCues,
+    generation: room && getRoomGeneration(room), revealSeconds: SEAT_FINAL_COUNTDOWN_SECONDS }));
 }
 
 function getUxRoomNow() {
@@ -14539,7 +14445,10 @@ function clearTimer() {
 }
 
 function showToast(message, type = "", illustration = "") {
-  if (type === "error") finalRelease?.record("app-error");
+  if (type === "error") {
+    finalRelease?.record("app-error");
+    gameSound.local("error");
+  }
   const dialogStatus = document.querySelector("#teacherEntryDialog[open] #teacherEntryStatus");
   if (dialogStatus) {
     dialogStatus.textContent = message;
