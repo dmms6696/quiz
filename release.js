@@ -139,11 +139,13 @@
     const schema = Number(room?.schemaVersion ?? SCHEMA);
     return protocol === PROTOCOL && schema === SCHEMA;
   }
-  function clientMismatch() {
+  function mixedBuildFiles() {
     const htmlBuild = document.querySelector('meta[name="playground-build"]')?.content;
     const cssBuild = getComputedStyle(root).getPropertyValue("--pg-release-build").trim();
-    return Boolean((htmlBuild && htmlBuild !== BUILD) || (cssBuild && cssBuild !== BUILD) || (appBuild && appBuild !== BUILD)
-      || (manifest && (!manifest.compatibleProtocols.includes(PROTOCOL) || !manifest.compatibleSchemas.includes(SCHEMA) || manifest.minimumProtocol > PROTOCOL)));
+    return Boolean((htmlBuild && htmlBuild !== BUILD) || (cssBuild && cssBuild !== BUILD) || (appBuild && appBuild !== BUILD));
+  }
+  function incompatibleProtocol() {
+    return Boolean(manifest && (!manifest.compatibleProtocols.includes(PROTOCOL) || !manifest.compatibleSchemas.includes(SCHEMA) || manifest.minimumProtocol > PROTOCOL));
   }
   async function checkVersion(force = false) {
     if (demo) return "current";
@@ -158,10 +160,10 @@
         const data = await response.json();
         if (!data || typeof data.buildId !== "string" || !Array.isArray(data.compatibleProtocols) || !Array.isArray(data.compatibleSchemas)) throw new Error("manifest");
         manifest = data;
-        manifestStatus = clientMismatch() ? "incompatible" : data.buildId === BUILD ? "current" : "update";
+        manifestStatus = incompatibleProtocol() ? "incompatible" : mixedBuildFiles() || data.buildId !== BUILD ? "update" : "current";
         if (manifestStatus === "incompatible") record("version-mismatch");
       } catch {
-        manifestStatus = clientMismatch() ? "incompatible" : "unknown";
+        manifestStatus = incompatibleProtocol() ? "incompatible" : mixedBuildFiles() ? "update" : "unknown";
         record("version-check");
       } finally { checkedAt = Date.now(); clearTimeout(id); }
       updateHostBadge();
@@ -171,7 +173,7 @@
     finally { checking = null; }
   }
   async function canJoin() {
-    return (await checkVersion()) !== "incompatible" && !clientMismatch();
+    return (await checkVersion()) !== "incompatible" && !incompatibleProtocol();
   }
   function bindHost(roomCode) {
     if (demo || host?.roomCode === roomCode) return;
